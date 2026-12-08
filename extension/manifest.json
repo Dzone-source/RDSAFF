@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "RDSAFF – Kết nối Shopee",
+  "version": "1.0.0",
+  "description": "Dùng phiên đăng nhập Shopee trên trình duyệt của bạn: thu sản phẩm (lượt bán, giá, hoa hồng) từ trang bạn đang xem và gửi về website RDSAFF.",
+  "permissions": ["storage", "cookies", "alarms"],
+  "host_permissions": [
+    "https://shopee.vn/*",
+    "https://affiliate.shopee.vn/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "RDSAFF" },
+  "content_scripts": [
+    {
+      "matches": ["https://shopee.vn/*", "https://affiliate.shopee.vn/*"],
+      "js": ["hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://shopee.vn/*", "https://affiliate.shopee.vn/*"],
+      "js": ["extract.js", "bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

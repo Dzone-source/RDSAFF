@@ -125,7 +125,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req, 20e6);
       const subIds = (b.subIds && b.subIds.length ? b.subIds : DEFAULT_SUB_IDS).map(String);
       let r;
-      try { r = api.import(String(b.text || ""), { mode: b.mode, subIds }); }
+      try { r = Array.isArray(b.items) ? api.importItems(b.items, { mode: b.mode, subIds }) : api.import(String(b.text || ""), { mode: b.mode, subIds }); }
       catch (e) { return send(res, 400, { error: e.message }); }
       cache.clear();
       await refreshTop();
