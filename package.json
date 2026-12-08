@@ -1,0 +1,14 @@
+{
+  "name": "rdsaff",
+  "version": "1.0.0",
+  "description": "Website tự động lấy link affiliate Shopee bán chạy nhất qua Shopee Affiliate Open API",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "DEMO=1 node server.js",
+    "test": "node test/smoke.js"
+  },
+  "license": "MIT"
+}

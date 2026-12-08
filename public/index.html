@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDSAFF – Link Affiliate Shopee bán chạy</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>RDSAFF <small>Link affiliate Shopee bán chạy nhất</small></h1>
+  <div id="status"></div>
+</header>
+<div id="demoBanner" class="banner" hidden>Đang chạy <b>chế độ DEMO</b> (dữ liệu giả). Điền <code>SHOPEE_APP_ID</code> và <code>SHOPEE_APP_SECRET</code> vào file <code>.env</code> để lấy link thật.</div>
+
+<nav class="tabs">
+  <button data-tab="top" class="active">🔥 Top tự động</button>
+  <button data-tab="search">🔎 Tìm sản phẩm</button>
+  <button data-tab="convert">🔗 Đổi link</button>
+</nav>
+
+<section id="tab-top">
+  <div class="toolbar">
+    <select id="topGroup"></select>
+    <button id="btnRefresh">↻ Quét lại ngay</button>
+    <button id="btnCopyTop">📋 Copy tất cả link</button>
+    <a class="btn" href="/api/top?format=csv">⬇ Xuất CSV</a>
+    <span id="topUpdated" class="muted"></span>
+  </div>
+  <div id="topList" class="grid"></div>
+</section>
+
+<section id="tab-search" hidden>
+  <form id="searchForm" class="toolbar">
+    <input id="kw" placeholder="Từ khoá, ví dụ: tai nghe bluetooth" size="30">
+    <select id="sort">
+      <option value="sales">Bán nhiều nhất</option>
+      <option value="commission">Hoa hồng cao nhất</option>
+      <option value="relevance">Liên quan nhất</option>
+      <option value="priceAsc">Giá thấp → cao</option>
+      <option value="priceDesc">Giá cao → thấp</option>
+    </select>
+    <select id="listType">
+      <option value="all">Tất cả</option>
+      <option value="topPerforming">Hiệu quả nhất (phổ biến)</option>
+      <option value="highestCommission">Hoa hồng cao</option>
+    </select>
+    <label>Bán tối thiểu <input id="minSales" type="number" min="0" value="0" style="width:90px"></label>
+    <button type="submit">Tìm</button>
+    <button type="button" id="btnCopySearch">📋 Copy link</button>
+    <button type="button" id="btnCsvSearch">⬇ CSV</button>
+  </form>
+  <div id="searchList" class="grid"></div>
+  <div class="pager"><button id="btnMore" hidden>Tải thêm</button></div>
+</section>
+
+<section id="tab-convert" hidden>
+  <p class="muted">Dán link sản phẩm Shopee (mỗi dòng một link) để đổi sang link affiliate rút gọn của bạn.</p>
+  <textarea id="urls" rows="8" placeholder="https://shopee.vn/..."></textarea>
+  <div class="toolbar">
+    <input id="subIds" placeholder="Sub ID (tuỳ chọn, cách nhau dấu phẩy)" size="40">
+    <button id="btnConvert">Đổi link</button>
+  </div>
+  <table id="convertOut"></table>
+</section>
+
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>
