@@ -3,6 +3,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { ShopeeAffiliate, DemoAffiliate } = require("./lib/shopee");
+const { LocalAffiliate } = require("./lib/local");
 
 // --- đọc .env (đơn giản, không cần dotenv) ---
 const envFile = path.join(__dirname, ".env");
@@ -14,16 +15,18 @@ if (fs.existsSync(envFile)) {
 }
 const env = process.env;
 const PORT = Number(env.PORT) || 3000;
-const DEMO = env.DEMO === "1" || !env.SHOPEE_APP_ID || !env.SHOPEE_APP_SECRET;
+// Chế độ: "api" (có AppID/Secret) | "local" (không cần API: nhập CSV + Affiliate ID) | "demo" (dữ liệu giả)
+const MODE = env.DEMO === "1" ? "demo" : env.SHOPEE_APP_ID && env.SHOPEE_APP_SECRET ? "api" : "local";
+const DEMO = MODE === "demo";
 const REFRESH_MINUTES = Number(env.REFRESH_MINUTES ?? 60);
 const AUTO_LIMIT = Math.min(Number(env.AUTO_LIMIT) || 50, 50);
 const AUTO_KEYWORDS = (env.AUTO_KEYWORDS || "").split(",").map((s) => s.trim()).filter(Boolean);
 const DEFAULT_SUB_IDS = (env.DEFAULT_SUB_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
 const DATA_FILE = path.join(__dirname, "data", "top.json");
 
-const api = DEMO
-  ? new DemoAffiliate()
-  : new ShopeeAffiliate({ appId: env.SHOPEE_APP_ID, secret: env.SHOPEE_APP_SECRET, url: env.SHOPEE_API_URL });
+const api = MODE === "demo" ? new DemoAffiliate()
+  : MODE === "api" ? new ShopeeAffiliate({ appId: env.SHOPEE_APP_ID, secret: env.SHOPEE_APP_SECRET, url: env.SHOPEE_API_URL })
+  : new LocalAffiliate({ affiliateId: env.SHOPEE_AFFILIATE_ID, file: path.join(__dirname, "data", "products.json") });
 
 // --- bộ nhớ đệm kết quả tìm kiếm (5 phút) để tránh gọi API lặp ---
 const cache = new Map();
@@ -43,7 +46,7 @@ async function refreshTop() {
   if (refreshing) return;
   refreshing = true;
   const groups = [];
-  const targets = [{ label: "🔥 Top toàn sàn", keyword: "", listType: "topPerforming" }, ...AUTO_KEYWORDS.map((k) => ({ label: k, keyword: k, listType: "all" }))];
+  const targets = [{ label: MODE === "local" ? "🔥 Tất cả sản phẩm đã nhập" : "🔥 Top toàn sàn", keyword: "", listType: MODE === "local" ? "all" : "topPerforming" }, ...AUTO_KEYWORDS.map((k) => ({ label: k, keyword: k, listType: "all" }))];
   for (const t of targets) {
     try {
       const r = await api.productOffers({ keyword: t.keyword, sort: "sales", listType: t.listType, limit: AUTO_LIMIT });
@@ -51,9 +54,9 @@ async function refreshTop() {
     } catch (e) {
       groups.push({ label: t.label, keyword: t.keyword, items: [], error: e.message });
     }
-    await new Promise((r) => setTimeout(r, 1200)); // giãn cách để không vượt giới hạn gọi API
+    if (MODE === "api") await new Promise((r) => setTimeout(r, 1200)); // giãn cách để không vượt giới hạn gọi API
   }
-  snapshot = { updatedAt: new Date().toISOString(), demo: DEMO, groups };
+  snapshot = { updatedAt: new Date().toISOString(), mode: MODE, groups };
   fs.writeFileSync(DATA_FILE, JSON.stringify(snapshot));
   refreshing = false;
   console.log(`[${snapshot.updatedAt}] Đã làm mới top: ${groups.map((g) => `${g.label}=${g.items.length}`).join(", ")}`);
@@ -64,10 +67,10 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
-function readBody(req) {
+function readBody(req, max = 1e5) {
   return new Promise((resolve, reject) => {
     let d = "";
-    req.on("data", (c) => { d += c; if (d.length > 1e5) req.destroy(); });
+    req.on("data", (c) => { d += c; if (d.length > max) { reject(new Error("Dữ liệu quá lớn")); req.destroy(); } });
     req.on("end", () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); } });
   });
 }
@@ -93,7 +96,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/api/status") {
-      return send(res, 200, { demo: DEMO, refreshMinutes: REFRESH_MINUTES, keywords: AUTO_KEYWORDS, updatedAt: snapshot.updatedAt, refreshing });
+      return send(res, 200, { mode: MODE, demo: DEMO, affiliateId: MODE === "local" ? !!env.SHOPEE_AFFILIATE_ID : undefined, total: MODE === "local" ? api.items.length : undefined, refreshMinutes: REFRESH_MINUTES, keywords: AUTO_KEYWORDS, updatedAt: snapshot.updatedAt, refreshing });
     }
     if (url.pathname === "/api/top") {
       if (url.searchParams.get("format") === "csv") {
@@ -116,6 +119,21 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, toCsv(r.nodes || []), "text/csv; charset=utf-8");
       }
       return send(res, 200, r);
+    }
+    if (url.pathname === "/api/import" && req.method === "POST") {
+      if (MODE !== "local") return send(res, 400, { error: "Chỉ dùng được ở chế độ không API" });
+      const b = await readBody(req, 20e6);
+      const subIds = (b.subIds && b.subIds.length ? b.subIds : DEFAULT_SUB_IDS).map(String);
+      let r;
+      try { r = api.import(String(b.text || ""), { mode: b.mode, subIds }); }
+      catch (e) { return send(res, 400, { error: e.message }); }
+      cache.clear();
+      await refreshTop();
+      return send(res, 200, r);
+    }
+    if (url.pathname === "/api/clear" && req.method === "POST" && MODE === "local") {
+      api.clear(); cache.clear(); await refreshTop();
+      return send(res, 200, { ok: true });
     }
     if (url.pathname === "/api/shortlink" && req.method === "POST") {
       const b = await readBody(req);
@@ -140,7 +158,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`RDSAFF chạy tại http://localhost:${PORT}${DEMO ? "  (CHẾ ĐỘ DEMO – dữ liệu giả, chưa có SHOPEE_APP_ID)" : ""}`);
-  if (!snapshot.updatedAt || snapshot.demo !== DEMO) refreshTop();
-  if (REFRESH_MINUTES > 0) setInterval(refreshTop, REFRESH_MINUTES * 60000);
+  console.log(`RDSAFF chạy tại http://localhost:${PORT}  – chế độ: ${{ api: "Open API", local: "không API (nhập CSV + Affiliate ID)", demo: "DEMO dữ liệu giả" }[MODE]}`);
+  if (MODE === "local" && !env.SHOPEE_AFFILIATE_ID) console.warn("⚠ Chưa đặt SHOPEE_AFFILIATE_ID: link dán vào sẽ không có mã affiliate.");
+  if (!snapshot.updatedAt || snapshot.mode !== MODE) refreshTop();
+  if (REFRESH_MINUTES > 0 && MODE !== "local") setInterval(refreshTop, REFRESH_MINUTES * 60000);
 });

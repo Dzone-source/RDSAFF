@@ -11,12 +11,14 @@
   <h1>RDSAFF <small>Link affiliate Shopee bán chạy nhất</small></h1>
   <div id="status"></div>
 </header>
+<div id="localBanner" class="banner" hidden>Chế độ <b>không cần API</b>: nhập danh sách sản phẩm ở tab <b>📥 Nhập sản phẩm</b>. <span id="affWarn" hidden>⚠ Chưa đặt <code>SHOPEE_AFFILIATE_ID</code> trong <code>.env</code> nên link dán vào chưa có mã affiliate.</span></div>
 <div id="demoBanner" class="banner" hidden>Đang chạy <b>chế độ DEMO</b> (dữ liệu giả). Điền <code>SHOPEE_APP_ID</code> và <code>SHOPEE_APP_SECRET</code> vào file <code>.env</code> để lấy link thật.</div>
 
 <nav class="tabs">
   <button data-tab="top" class="active">🔥 Top tự động</button>
   <button data-tab="search">🔎 Tìm sản phẩm</button>
   <button data-tab="convert">🔗 Đổi link</button>
+  <button data-tab="import" hidden>📥 Nhập sản phẩm</button>
 </nav>
 
 <section id="tab-top">
@@ -62,6 +64,23 @@
     <button id="btnConvert">Đổi link</button>
   </div>
   <table id="convertOut"></table>
+</section>
+
+<section id="tab-import" hidden>
+  <p class="muted">Cách lấy danh sách bán chạy không cần API: vào <b>affiliate.shopee.vn → Sản phẩm/Ưu đãi</b>, sắp xếp theo <b>Bán chạy</b>,
+  dùng chức năng <b>lấy link hàng loạt / xuất file</b> rồi chọn file ở đây. File Excel (.xlsx) thì mở bằng Excel và <b>Lưu thành CSV</b> trước.
+  Cũng có thể dán thẳng link sản phẩm, mỗi dòng một link.</p>
+  <div class="toolbar">
+    <input type="file" id="csvFile" accept=".csv,.txt,text/csv">
+    <select id="importMode"><option value="merge">Gộp với danh sách cũ</option><option value="replace">Thay toàn bộ danh sách</option></select>
+    <input id="importSubIds" placeholder="Sub ID (tuỳ chọn)" size="20">
+  </div>
+  <textarea id="importText" rows="8" placeholder="Hoặc dán nội dung CSV / danh sách link Shopee vào đây"></textarea>
+  <div class="toolbar">
+    <button id="btnImport">📥 Nhập</button>
+    <button id="btnClear" style="background:#fff;color:#c00;border-color:#c00">Xoá hết sản phẩm</button>
+    <span id="importResult" class="muted"></span>
+  </div>
 </section>
 
 <div id="toast"></div>

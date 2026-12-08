@@ -24,7 +24,7 @@ function card(it, i) {
   const price = it.priceMin && it.priceMax && it.priceMin !== it.priceMax ? `${fmtVnd(it.priceMin)} – ${fmtVnd(it.priceMax)}` : fmtVnd(it.price);
   return `<div class="card">
     <span class="rank">#${i + 1}</span>
-    <img loading="lazy" src="${esc(it.imageUrl)}" alt="">
+    ${it.imageUrl ? `<img loading="lazy" src="${esc(it.imageUrl)}" alt="">` : '<div class="noimg">🛍️</div>'}
     <div class="body">
       <div class="name" title="${esc(it.productName)}">${esc(it.productName)}</div>
       <div class="price">${price}</div>
@@ -42,14 +42,18 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-co
 // ---- tabs ----
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
-  ["top", "search", "convert"].forEach((t) => ($("#tab-" + t).hidden = t !== b.dataset.tab));
+  ["top", "search", "convert", "import"].forEach((t) => ($("#tab-" + t).hidden = t !== b.dataset.tab));
 }));
 
 // ---- status ----
 async function loadStatus() {
   const s = await getJson("/api/status");
   $("#demoBanner").hidden = !s.demo;
-  $("#status").textContent = s.refreshMinutes > 0 ? `Tự quét mỗi ${s.refreshMinutes} phút${s.refreshing ? " · đang quét…" : ""}` : "Tự quét: tắt";
+  $("#localBanner").hidden = s.mode !== "local";
+  $("#affWarn").hidden = s.affiliateId !== false;
+  document.querySelector('[data-tab=import]').hidden = s.mode !== "local";
+  if (s.mode === "local") { $("#btnRefresh").hidden = true; document.querySelector('[data-tab=top]').textContent = "🔥 Top bán chạy"; if (s.total === 0 && !loadStatus.shown) { loadStatus.shown = 1; document.querySelector('[data-tab=import]').click(); } }
+  $("#status").textContent = s.mode === "local" ? `${s.total} sản phẩm đã nhập` : s.refreshMinutes > 0 ? `Tự quét mỗi ${s.refreshMinutes} phút${s.refreshing ? " · đang quét…" : ""}` : "Tự quét: tắt";
   return s;
 }
 
@@ -120,6 +124,31 @@ $("#btnConvert").addEventListener("click", async () => {
     $("#convertOut").innerHTML = r.results.map((x) => `<tr><td>${esc(x.url)}</td><td>${x.shortLink ? `<b>${esc(x.shortLink)}</b> <button data-copy="${esc(x.shortLink)}">Copy</button>` : `<span class="error">${esc(x.error)}</span>`}</td></tr>`).join("");
   } catch (e) { toast(e.message); }
   $("#btnConvert").disabled = false;
+});
+
+// ---- Nhập sản phẩm (chế độ không API) ----
+$("#csvFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (/\.xlsx?$/i.test(f.name)) return toast("Hãy lưu file Excel thành CSV trước");
+  $("#importText").value = await f.text();
+});
+$("#btnImport").addEventListener("click", async () => {
+  const text = $("#importText").value.trim();
+  if (!text) return toast("Chưa có dữ liệu");
+  $("#btnImport").disabled = true;
+  try {
+    const subIds = $("#importSubIds").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const r = await getJson("/api/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, mode: $("#importMode").value, subIds }) });
+    $("#importResult").textContent = `Đã nhập ${r.added} sản phẩm, tổng ${r.total}.`;
+    await loadStatus(); await loadTop();
+    document.querySelector('[data-tab=top]').click();
+    toast("Đã nhập");
+  } catch (e) { $("#importResult").innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+  $("#btnImport").disabled = false;
+});
+$("#btnClear").addEventListener("click", async () => {
+  if (!confirm("Xoá toàn bộ sản phẩm đã nhập?")) return;
+  await getJson("/api/clear", { method: "POST" }); await loadStatus(); await loadTop(); toast("Đã xoá");
 });
 
 loadStatus().then(loadTop);
